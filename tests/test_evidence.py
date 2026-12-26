@@ -108,6 +108,21 @@ def test_extract_never_mixes_two_clips(d):
     assert abs(read_tag(d / "frames" / "frame_0006.png")["source_time"] - 0.5) < 0.01
 
 
+def test_deblur_brings_letters_back(d):
+    sharp = np.full((120, 400), 40, np.uint8)
+    cv2.putText(sharp, "KA05 2231", (60, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 230, 4, cv2.LINE_AA)
+    light = [np.roll((sharp / 255) ** 2.2, (-k, k), (0, 1)) for k in range(-8, 9)]  # 17 steps of 1.4 px, up to the right
+    save(d / "in.png", (np.mean(light, 0) ** (1 / 2.2) * 255).astype(np.uint8), [])
+
+    def likeness(png):
+        return np.corrcoef(cv2.imread(str(png), 0).ravel(), sharp.ravel())[0, 1]
+    for name, guess in (("right", "24,45"), ("wrong", "24,135")):
+        assert "report these values" in tantei("enhance", d / "in.png", "--deblur", guess, "-o", d / f"{name}.png")
+    assert likeness(d / "right.png") > 0.85 > likeness(d / "in.png") > likeness(d / "wrong.png")
+    tantei("enhance", d / "in.png", "--deblur", "10-40,0-160", "-o", d / "sheet.png")
+    assert cv2.imread(str(d / "sheet.png")).shape[:2] == (9 * (120 + 26), 5 * 404)
+
+
 def test_bad_output_path_is_an_error(d):
     save(d / "in.png", np.zeros((40, 40, 3), np.uint8), [])
     tantei("enhance", d / "in.png", "-o", d / "new" / "folder" / "out.png")

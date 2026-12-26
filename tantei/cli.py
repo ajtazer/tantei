@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 from .provenance import imread, read_tag, save
 
@@ -24,6 +25,14 @@ def _count(s):
     if not s.isdecimal() or int(s) < 1:
         raise argparse.ArgumentTypeError("must be a whole number, 1 or more")
     return int(s)
+
+
+def _deblur(s):
+    """"44,20" is one length and one angle; "20-60,0-160" are ranges, returned as evenly spaced values."""
+    m = re.fullmatch(r"([\d.]+)(?:-([\d.]+))?,([\d.]+)(?:-([\d.]+))?", s)
+    if not m or float(m[1]) < 1:
+        raise argparse.ArgumentTypeError("must be LENGTH,ANGLE like 44,20, or ranges like 20-60,0-160 for a sheet of guesses")
+    return tuple(np.linspace(float(lo), float(hi), n).round(1) if hi else [float(lo)] for lo, hi, n in ((m[1], m[2], 5), (m[3], m[4], 9)))
 
 
 def _png(s):
@@ -91,6 +100,14 @@ def cmd_enhance(a):
     im = imread(a.image)
     if a.roi:
         im = e.crop(im, a.roi)
+    if a.deblur:
+        lengths, angles = a.deblur
+        if len(lengths) == len(angles) == 1:
+            im = e.deblur(im, lengths[0], angles[0])
+            print(f"deblurred assuming {lengths[0]:g} px of motion at {angles[0]:g} degrees: report these values")
+        else:
+            im = e.deblur_guesses(im, lengths, angles)
+            print("each tile assumes the LENGTH,ANGLE on it: narrow the ranges around the one that makes sense")
     if a.denoise:
         im = e.denoise(im, a.denoise)
     if a.clahe:
@@ -173,6 +190,9 @@ def main():
     s = sub.add_parser("enhance", help="crop / denoise / CLAHE / zoom / sharpen (non-generative)")
     s.add_argument("image")
     s.add_argument("--roi", type=_roi)
+    s.add_argument("--deblur", type=_deblur, metavar="LENGTH,ANGLE",
+                   help="undo motion blur of that many px in that direction (0 = sideways, 90 = up and down); "
+                        "ranges like 20-60,0-160 give a sheet of guesses")
     s.add_argument("--denoise", type=int, default=0)
     s.add_argument("--clahe", type=float, default=0, help="clip limit, e.g. 3")
     s.add_argument("--gray", action="store_true")

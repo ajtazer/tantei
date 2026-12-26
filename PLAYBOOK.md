@@ -89,6 +89,21 @@ tantei enhance stacked.png --gray --clahe 4 --zoom 2 -o text_pass.png   # faint 
 
 CLAHE brings out faint text and dark regions. Denoise (`--denoise 5`) helps single frames. It's rarely needed after stacking.
 
+### Motion blur
+
+If everything is smeared in one direction, the smear can be undone, but you have to say how long it is and which way it points. Start with a sheet of guesses, then narrow it down:
+
+```bash
+tantei enhance stacked.png --deblur 20-60,0-160 -o guesses.png   # 5 lengths x 9 angles, each tile labelled
+tantei enhance stacked.png --deblur 35-50,10-30 -o guesses.png   # closer, around the tile that makes sense
+tantei enhance stacked.png --deblur 44,20 -o deblurred.png       # LENGTH,ANGLE of the best one
+```
+
+- The length is in pixels of the image you pass in, so 11 px of blur in the clip is 44 px after a 4x stack. 0 degrees is sideways, 20 rises to the right, 90 is straight up and down.
+- Stack first. Deblurring makes noise stronger too.
+- Leave a margin of half the length around the text. The edges of the box come out as dark and bright bars.
+- **The two values are your assumption, so report them.** A wrong guess gives wrong shapes. Trust a character only if it stays the same in the neighbouring tiles.
+
 ## 6. AI upscale (generative, viewing aid only)
 
 ```bash

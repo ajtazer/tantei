@@ -9,7 +9,7 @@ tantei is a small command-line kit for OSINT and investigations. It takes blurry
 - **Find the moment:** dump frames and scan them on a numbered contact sheet.
 - **Stack frames:** follow an object from frame to frame, align it to within a fraction of a pixel and merge. You get a cleaner view than any single frame has. Frames that show something else, like a look-alike plate or a clock that ticked over, are left out and listed.
 - **Stitch the bigger picture:** join overlapping frames from a panning camera into one wide view of the scene.
-- **Enhance honestly:** crop, denoise, boost local contrast and sharpen, all without inventing anything.
+- **Enhance honestly:** crop, denoise, boost local contrast, sharpen and undo motion blur, all without inventing anything.
 - **AI upscale:** run 4x-UltraSharp, Real-ESRGAN or any model spandrel can load, clearly marked as generative.
 - **Compare:** put every result side by side with the raw pixels, so nobody mistakes model guesses for evidence.
 - **Keep the trail:** every image carries its own record inside the PNG: the command, the SHA-256 of every input, the source time, and whether AI was involved. The AI mark is inherited by everything made from that image, and `compare` stamps it in red.
@@ -32,7 +32,8 @@ The full method is in **[PLAYBOOK.md](PLAYBOOK.md)**: which step to use when, ho
 
 - [x] **Follow the object** through the clip while it moves, grows or turns.
 - [ ] **Pick the region with the mouse** instead of typing coordinates.
-- [ ] **Deblur:** estimate the motion-blur kernel from a streak, then deconvolve (Wiener / Richardson–Lucy).
+- [x] **Deblur** motion blur of a length and direction you state (Richardson–Lucy), with a sheet of guesses to find them.
+- [ ] **Estimate the blur** from a streak instead of guessing it.
 - [ ] **Burst super-resolution models** (e.g. BSRT, BIPNet) as a learned upgrade over mean stacking.
 - [ ] **OCR with confidence:** run OCR on raw, stacked and enhanced versions, and flag characters that only appear after AI upscaling.
 - [ ] **Face and plate modules** with built-in "hallucination risk" overlays.
