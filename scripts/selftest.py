@@ -83,7 +83,7 @@ for i, x in enumerate(range(0, 1400 - 480 + 1, 60)):
     f = work / "pan" / f"frame_{i + 1:04d}.png"
     cv2.imwrite(str(f), scene[:, x:x + 480])
     pan.append(f)
-pano = mosaic(pan, mode="scans", step=2, max_width=0)
+pano, _, _ = mosaic(pan, mode="scans", step=2)
 cv2.imwrite(str(work / "mosaic.png"), pano)
 print(f"mosaic: {len(pan)} frames of 480px -> {pano.shape[1]}x{pano.shape[0]} (scene is 1400x360)")
 

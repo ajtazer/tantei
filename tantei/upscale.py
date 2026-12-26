@@ -3,7 +3,6 @@
 
 GENERATIVE: these models synthesize plausible texture. Use them for viewing,
 never as evidence of fine detail (text, numbers, faces) on their own."""
-import cv2
 import numpy as np
 
 
