@@ -4,6 +4,7 @@ import glob
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 import cv2
@@ -66,13 +67,22 @@ def cmd_sheet(a):
 
 def cmd_stack(a):
     from .stack import stack, save_report
-    frames = _frames(a.frames)
-    ref = a.ref - 1 if a.ref else None
-    merged, report = stack(frames, a.roi, ref, a.scale, a.motion, a.search, a.min_score, a.method)
-    save(a.out, merged, frames)
-    save_report(report, Path(a.out).with_suffix(".tsv"))
-    kept = sum(r["kept"] for r in report)
-    print(f"merged {kept}/{len(report)} frames at {a.scale}x (per-frame scores in .tsv)")
+    frames, tsv = _frames(a.frames), Path(a.out).with_suffix(".tsv")
+    if a.ref and a.ref > len(frames):
+        raise SystemExit(f"--ref {a.ref}, but {a.frames} has only {len(frames)} frames")
+    tsv.parent.mkdir(parents=True, exist_ok=True)
+    merged, report = stack(frames, a.roi, a.ref - 1 if a.ref else None, a.scale, a.motion, a.search,
+                           a.min_score, a.method, a.max_diff)
+    save_report(report, tsv)
+    kept = [i for i, r in enumerate(report, 1) if r["kept"]]
+    left_out = Counter(re.split(" near | of ", r["why"])[0] for r in report if not r["kept"])
+    print(f"merged {len(kept)} distinct frames of {len(report)}"
+          + "".join(f", {n} {why}" for why, n in left_out.most_common()) + f" (details in {tsv})")
+    if len(kept) < 2:
+        raise SystemExit("Only the reference frame is left, and one enlarged frame is not a stack, so no image was "
+                         "written.\nTry another --ref or a tighter --roi, or loosen --min-score / --max-diff if the "
+                         "frames really show the same thing. For a single frame use `enhance --zoom`.")
+    save(a.out, merged, frames, merged_frames=kept)
 
 
 def cmd_enhance(a):
@@ -144,8 +154,11 @@ def main():
     s.add_argument("--ref", type=_count, help="1-based reference frame (default: middle)")
     s.add_argument("--scale", type=_count, default=4)
     s.add_argument("--motion", choices=["translation", "euclidean", "affine", "homography"], default="affine")
-    s.add_argument("--search", type=int, default=80, help="px to search around ROI per frame")
-    s.add_argument("--min-score", type=float, default=0.9, help="ECC gate, 0-1")
+    s.add_argument("--search", type=int, default=80, help="px to search around the last place the object was seen")
+    s.add_argument("--min-score", type=float, default=0.9, help="correlation a frame needs once noise is blurred away, 0-1")
+    s.add_argument("--max-diff", type=float, default=4.5,
+                   help="leave out frames where any letter-sized spot differs from the reference by more than this "
+                        "many times what noise explains")
     s.add_argument("--method", choices=["mean", "median"], default="mean")
     s.add_argument("-o", "--out", type=_png, default="stacked.png")
     s.set_defaults(fn=cmd_stack)
