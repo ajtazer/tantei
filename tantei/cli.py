@@ -80,8 +80,9 @@ def cmd_stack(a):
           + "".join(f", {n} {why}" for why, n in left_out.most_common()) + f" (details in {tsv})")
     if len(kept) < 2:
         raise SystemExit("Only the reference frame is left, and one enlarged frame is not a stack, so no image was "
-                         "written.\nTry another --ref or a tighter --roi, or loosen --min-score / --max-diff if the "
-                         "frames really show the same thing. For a single frame use `enhance --zoom`.")
+                         "written.\nIf the frames really show the same thing, try --motion homography (it tilts), "
+                         "another --ref, a tighter --roi or a higher --max-diff.\n"
+                         "To enlarge a single frame use `enhance --zoom`.")
     save(a.out, merged, frames, merged_frames=kept)
 
 

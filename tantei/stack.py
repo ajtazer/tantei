@@ -126,12 +126,16 @@ def stack(frames, roi, ref=None, scale=4, motion="affine", search=80,
             twin = next((j for j in kept if repeats(im, rows[j])), None)
             if twin is not None:
                 rows[i] = {**rows[twin], "why": f"duplicate of {Path(frames[twin]).name}"}
-            else:  # the search widens while the object is lost
-                rows[i] = align(im, rows[seen_in]["loc"], search * abs(i - seen_in), rows[seen_in]["turn"])
-                if rows[i]["why"]:
-                    continue
+                seen_in = i
+                continue
+            near = rows[seen_in]["loc"], search * abs(i - seen_in)  # the search widens while the object is lost
+            r = align(im, *near, rows[seen_in]["turn"])
+            if r["why"] and seen_in != ref:  # not turned as last seen: maybe back to how the reference shows it
+                r = min(r, align(im, *near, np.eye(2)), key=lambda r: (r["why"] != "", -r["score"]))
+            rows[i] = r
+            if not r["why"]:
                 kept.append(i)
-            seen_in = i
+                seen_in = i
     kept.sort()
 
     # Noise can hide a changed letter in every single frame, and the merge would still blend it in.

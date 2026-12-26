@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tantei.provenance import read_tag, save  # noqa: E402
 
-ROI = "198,118,84,32"  # the plate that clip() draws, with a little margin
+ROI = "198,118,84,32"  # the plate that clip() draws at size 1, with a little margin
 
 
 def tantei(*args, ok=True):
@@ -24,15 +24,17 @@ def tantei(*args, ok=True):
     return r.stdout + r.stderr
 
 
-def clip(folder, plates, noise=6, step=0.0):
-    """One frame per plate text. The plate moves `step` px per frame."""
+def clip(folder, plates, noise=6, step=0.0, sizes=None):
+    """One frame per plate text. The plate moves `step` px per frame and has the given sizes."""
     rng = np.random.default_rng(1)
     folder.mkdir(parents=True)
     for k, text in enumerate(plates):
         big = np.full((270 * 4, 480 * 4, 3), 110, np.uint8)
-        x = round((202 + step * k) * 4)
-        cv2.rectangle(big, (x, 122 * 4), (x + 76 * 4, 146 * 4), (225, 225, 225), -1)
-        cv2.putText(big, text, (x + 14, 139 * 4), cv2.FONT_HERSHEY_SIMPLEX, 1.7, (30, 30, 30), 5, cv2.LINE_AA)
+        s = sizes[k] if sizes is not None else 1
+        x, y = round((240 + step * k - 38 * s) * 4), round((134 - 12 * s) * 4)
+        cv2.rectangle(big, (x, y), (x + round(304 * s), y + round(96 * s)), (225, 225, 225), -1)
+        cv2.putText(big, text, (x + round(14 * s), y + round(68 * s)), cv2.FONT_HERSHEY_SIMPLEX, 1.7 * s, (30, 30, 30),
+                    round(5 * s), cv2.LINE_AA)
         im = cv2.resize(big, (480, 270), interpolation=cv2.INTER_AREA) + rng.normal(0, noise, (270, 480, 3))
         cv2.imwrite(str(folder / f"frame_{k + 1:04d}.png"), im.clip(0, 255).astype(np.uint8))
     return folder
@@ -80,6 +82,9 @@ def test_stack_keeps_noisy_and_moving_frames(d):
     assert len(kept(d / "noisy.tsv")) == 10
     tantei("stack", clip(d / "car", ["KA05 2231"] * 20, step=7.3), "--roi", ROI, "--ref", 1, "-o", d / "car.png")
     assert len(kept(d / "car.tsv")) == 20
+    sizes = [*np.linspace(1, 1.5, 12), 1]  # comes closer, then is suddenly as far away as before
+    tantei("stack", clip(d / "near", ["KA05 2231"] * 13, sizes=sizes), "--roi", ROI, "--ref", 1, "-o", d / "near.png")
+    assert len(kept(d / "near.tsv")) == 13
 
 
 def test_repeated_frames_count_once(d):
