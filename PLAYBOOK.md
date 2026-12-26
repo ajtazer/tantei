@@ -62,9 +62,10 @@ Nearest-neighbour zoom shows exactly how many pixels your target spans. As a rou
 
 ## 4. Stack (multi-frame super-resolution)
 
-The core technique. Pick a reference frame where the target is sharp and fully in frame. Then choose an ROI box `x,y,w,h` around it, with a little margin, from the raw zoom.
+The core technique. Pick a reference frame where the target is sharp and fully in frame. Then mark a box around it, with a little margin. `tantei pick` opens the frame, you drag the box, and it prints the `--roi x,y,w,h` to use.
 
 ```bash
+tantei pick frames/frame_0009.png
 tantei stack frames --roi 220,140,90,60 --ref 9 --scale 4 -o stacked.png
 ```
 
@@ -88,6 +89,17 @@ tantei enhance stacked.png --gray --clahe 4 --zoom 2 -o text_pass.png   # faint 
 ```
 
 CLAHE brings out faint text and dark regions. Denoise (`--denoise 5`) helps single frames. It's rarely needed after stacking.
+
+### A tilted screen, sign or page
+
+Click its four corners and flatten it. Stack first with `--motion homography`, then straighten the result.
+
+```bash
+tantei pick stacked.png --corners                                       # prints --corners x1,y1,...
+tantei enhance stacked.png --corners 80,40,370,70,350,235,60,180 -o flat.png
+```
+
+Its width for its height is an estimate, so don't measure in a flattened image.
 
 ### Motion blur
 
@@ -139,6 +151,12 @@ tantei compare raw_zoom.png stacked.png stacked_enh.png up/stacked_4x-UltraSharp
   --labels raw,stacked,enhanced,ai-upscale -o panel.png
 ```
 
+```bash
+tantei report raw_zoom.png stacked.png panel.png --title "Gate camera" --notes findings.txt -o report.html
+```
+
+This makes a single HTML file with your notes, the images, the commands behind them back to the original clip, and a check that every file still has the hash that was recorded. Run it in the folder where you ran the other commands, so it finds the files. To get a PDF, print it from the browser.
+
 For each finding, write:
 1. **What** you observed.
 2. **Which step** first shows it (raw / stacked / enhanced / AI).
@@ -149,7 +167,7 @@ For each finding, write:
 
 1. Take the sheet. Find frames where the screen is steady and unobstructed.
 2. Run a raw zoom to measure the text height in pixels (see the table in step 3).
-3. Stack with `--motion homography --method median`.
+3. Stack with `--motion homography --method median`. If the screen is tilted, flatten the result (`--corners`).
 4. Do a `--gray --clahe 4` pass.
 5. If the lines are still under ~5 px, report layout only, e.g. "sign with two lines of text, layout visible, characters unreadable". Ask for a better source instead of upscaling harder.
 

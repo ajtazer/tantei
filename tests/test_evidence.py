@@ -1,6 +1,6 @@
 """The promises that make an output usable as evidence. No real footage or ffmpeg needed.
 
-    python tests/test_evidence.py        (pytest works too)
+    python tests/test_evidence.py [part of a test name]        (pytest works too)
 """
 import subprocess
 import sys
@@ -12,7 +12,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tantei.provenance import read_tag, save  # noqa: E402
+from tantei.provenance import read_tag, save, sha256  # noqa: E402
 
 ROI = "198,118,84,32"  # the plate that clip() draws at size 1, with a little margin
 
@@ -123,6 +123,48 @@ def test_deblur_brings_letters_back(d):
     assert cv2.imread(str(d / "sheet.png")).shape[:2] == (9 * (120 + 26), 5 * 404)
 
 
+def test_straighten_a_tilted_screen(d):
+    flat = np.full((150, 300, 3), 200, np.uint8)
+    cv2.putText(flat, "EXIT 7", (30, 95), cv2.FONT_HERSHEY_SIMPLEX, 2, (20, 20, 20), 5, cv2.LINE_AA)
+    corners = np.float32([[80, 40], [370, 70], [350, 235], [60, 180]])
+    tilt = cv2.getPerspectiveTransform(np.float32([[0, 0], [300, 0], [300, 150], [0, 150]]), corners)
+    save(d / "in.png", cv2.warpPerspective(flat, tilt, (420, 280)), [])
+    for order in ([0, 1, 2, 3], [2, 0, 3, 1]):  # must not matter: a mirrored plate would be worse than a tilted one
+        tantei("enhance", d / "in.png", "--corners", ",".join(str(int(v)) for v in corners[order].ravel()), "-o", d / "out.png")
+        out = cv2.resize(cv2.imread(str(d / "out.png")), (300, 150))
+        assert np.corrcoef(out.ravel(), flat.ravel())[0, 1] > 0.95
+
+
+def test_pick_gives_coordinates_of_the_original(d):
+    """The window itself needs a person, so only the arithmetic is tested, on a small and a large frame."""
+    from argparse import Namespace
+    from unittest.mock import patch
+    from tantei.cli import cmd_pick
+    for size, shown, want in (((480, 270), (290, 145, 58, 29), "--roi 99,49,21,11"), ((2800, 1000), (100, 50, 30, 20), "--roi 200,100,60,40")):
+        save(d / "f.png", np.zeros((size[1], size[0], 3), np.uint8), [])
+        with patch("cv2.selectROI", return_value=shown), patch("cv2.destroyAllWindows"), patch("builtins.print") as out:
+            cmd_pick(Namespace(image=str(d / "f.png"), corners=False))
+        assert out.call_args.args[0] == want, out.call_args
+
+
+def test_report_goes_back_to_the_clip(d):
+    v = cv2.VideoWriter(str(d / "cctv <1>.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10, (480, 270))
+    for f in sorted(clip(d / "raw", ["KA05 2231"] * 6).iterdir()):
+        v.write(cv2.imread(str(f)))
+    v.release()
+    tantei("extract", d / "cctv <1>.mp4", "-o", d / "frames")
+    tantei("stack", d / "frames", "--roi", ROI, "-o", d / "stacked.png")
+    save(d / "ai.png", cv2.imread(str(d / "stacked.png")), [d / "stacked.png"], generative=True)
+    tantei("report", d / "stacked.png", d / "ai.png", "-o", d / "r.html")
+    page = (d / "r.html").read_text()
+    assert page.count(sha256(d / "cctv <1>.mp4")) == 2 and "cctv &lt;1&gt;.mp4" in page and "<1>" not in page
+    assert page.count("AI-GENERATED") == 1 and "CHANGED" not in page and "0.000 to 0.500 s into the clip" in page
+    assert "(6 of them merged)" in page
+    (d / "frames" / "frame_0002.png").write_bytes((d / "frames" / "frame_0001.png").read_bytes())
+    tantei("report", d / "stacked.png", "-o", d / "r.html")
+    assert "CHANGED" in (d / "r.html").read_text()
+
+
 def test_bad_output_path_is_an_error(d):
     save(d / "in.png", np.zeros((40, 40, 3), np.uint8), [])
     tantei("enhance", d / "in.png", "-o", d / "new" / "folder" / "out.png")
@@ -139,7 +181,7 @@ if "pytest" in sys.modules:
 
 if __name__ == "__main__":
     for name, test in list(globals().items()):
-        if name.startswith("test_"):
+        if name.startswith("test_") and all(a in name for a in sys.argv[1:]):
             with tempfile.TemporaryDirectory() as tmp:
                 test(Path(tmp))
             print("ok", name)

@@ -10,6 +10,18 @@ def crop(im, roi):
     return im[y:y + h, x:x + w]
 
 
+def straighten(im, corners):
+    """Flatten a tilted rectangle (a screen, sign or page) from its 4 corners, given in any order.
+    How wide it is for its height is an estimate from the longer sides."""
+    c = np.float32(corners).reshape(4, 2)
+    dx, dy = (c - c.mean(0)).T
+    c = c[np.argsort(np.arctan2(dy, dx))]  # top left, top right, bottom right, bottom left; never mirrored
+    top, right, bottom, left = np.linalg.norm(c - np.roll(c, -1, 0), axis=1)
+    w, h = round(max(top, bottom)), round(max(left, right))
+    flat = cv2.getPerspectiveTransform(c, np.float32([[0, 0], [w, 0], [w, h], [0, h]]))
+    return cv2.warpPerspective(im, flat, (w, h), flags=cv2.INTER_CUBIC)
+
+
 def zoom(im, factor, nearest=False):
     interp = cv2.INTER_NEAREST if nearest else cv2.INTER_LANCZOS4
     return cv2.resize(im, None, fx=factor, fy=factor, interpolation=interp)

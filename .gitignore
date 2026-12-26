@@ -25,4 +25,5 @@ work/
 *.[tT][iI][fF][fF]
 *.[wW][eE][bB][pP]
 *.tsv
+*.html
 tantei-log.jsonl

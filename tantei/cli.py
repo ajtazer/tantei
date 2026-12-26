@@ -2,6 +2,7 @@
 import argparse
 import glob
 import json
+import math
 import re
 import sys
 from collections import Counter
@@ -19,6 +20,13 @@ def _roi(s):
     except ValueError:
         raise argparse.ArgumentTypeError("ROI must be x,y,w,h")
     return x, y, w, h
+
+
+def _corners(s):
+    v = [float(n) for n in s.split(",")]
+    if len(v) != 8:
+        raise argparse.ArgumentTypeError("must be the 4 corners: x1,y1,x2,y2,x3,y3,x4,y4")
+    return v
 
 
 def _count(s):
@@ -95,9 +103,41 @@ def cmd_stack(a):
     save(a.out, merged, frames, merged_frames=kept)
 
 
+def cmd_pick(a):
+    im = imread(a.image)
+    h, w = im.shape[:2]
+    f = min(1400 / w, 800 / h)  # small frames are enlarged, so you can hit the right pixel
+    view = cv2.resize(im, None, fx=f, fy=f, interpolation=cv2.INTER_NEAREST if f > 1 else cv2.INTER_AREA)
+    title, points = "tantei pick", []
+    try:
+        if a.corners:
+            print("click the 4 corners, Esc to stop")
+            cv2.imshow(title, view)
+            cv2.setMouseCallback(title, lambda event, x, y, *_: event == cv2.EVENT_LBUTTONDOWN and points.append((x, y)))
+            while len(points) < 4 and cv2.waitKey(30) != 27:
+                pass
+        else:
+            print("drag a box, then press Enter")
+            bx, by, bw, bh = cv2.selectROI(title, view, showCrosshair=False)
+            points = [(bx, by), (bx + bw, by + bh)] if bw and bh else []
+        cv2.destroyAllWindows()
+    except cv2.error:
+        raise SystemExit("this OpenCV can't open a window (opencv-python-headless can't): install opencv-contrib-python, "
+                         "or read the coordinates off in an image viewer")
+    if len(points) < (4 if a.corners else 2):
+        raise SystemExit("nothing picked")
+    if a.corners:
+        return print("--corners " + ",".join(f"{v / f:.0f}" for p in points for v in p))
+    (x0, y0), (x1, y1) = points
+    x, y = int(x0 / f), int(y0 / f)
+    print(f"--roi {x},{y},{min(math.ceil(x1 / f), w) - x},{min(math.ceil(y1 / f), h) - y}")
+
+
 def cmd_enhance(a):
     from . import enhance as e
     im = imread(a.image)
+    if a.corners:
+        im = e.straighten(im, a.corners)
     if a.roi:
         im = e.crop(im, a.roi)
     if a.deblur:
@@ -148,6 +188,14 @@ def cmd_compare(a):
     save(a.out, side_by_side(a.images, a.height, labels), a.images)
 
 
+def cmd_report(a):
+    from .report import report
+    page = report(a.images, a.title, Path(a.notes).read_text(encoding="utf-8") if a.notes else "")
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(page, encoding="utf-8")
+    print(f"-> {a.out} (open it in a browser; print it from there to get a PDF)")
+
+
 def main():
     p = argparse.ArgumentParser(prog="tantei", description=__doc__)
     sub = p.add_subparsers(required=True)
@@ -172,6 +220,11 @@ def main():
     s.add_argument("--width", type=_count, default=200, help="thumbnail width")
     s.set_defaults(fn=cmd_sheet)
 
+    s = sub.add_parser("pick", help="mark a region with the mouse and get its coordinates")
+    s.add_argument("image")
+    s.add_argument("--corners", action="store_true", help="click the 4 corners of a tilted screen or sign instead of a box")
+    s.set_defaults(fn=cmd_pick)
+
     s = sub.add_parser("stack", help="multi-frame super-resolution of a region")
     s.add_argument("frames", help="folder or glob")
     s.add_argument("--roi", type=_roi, required=True, help="x,y,w,h in the reference frame")
@@ -187,9 +240,11 @@ def main():
     s.add_argument("-o", "--out", type=_png, default="stacked.png")
     s.set_defaults(fn=cmd_stack)
 
-    s = sub.add_parser("enhance", help="crop / denoise / CLAHE / zoom / sharpen (non-generative)")
+    s = sub.add_parser("enhance", help="straighten / crop / deblur / denoise / CLAHE / zoom / sharpen (non-generative)")
     s.add_argument("image")
-    s.add_argument("--roi", type=_roi)
+    s.add_argument("--corners", type=_corners, metavar="X1,Y1,...,X4,Y4",
+                   help="flatten the tilted screen, sign or page with these 4 corners (see `tantei pick --corners`)")
+    s.add_argument("--roi", type=_roi, help="x,y,w,h; after --corners, in the straightened image")
     s.add_argument("--deblur", type=_deblur, metavar="LENGTH,ANGLE",
                    help="undo motion blur of that many px in that direction (0 = sideways, 90 = up and down); "
                         "ranges like 20-60,0-160 give a sheet of guesses")
@@ -225,6 +280,13 @@ def main():
     s.add_argument("--height", type=_count, default=900)
     s.add_argument("-o", "--out", type=_png, default="compare.png")
     s.set_defaults(fn=cmd_compare)
+
+    s = sub.add_parser("report", help="case report: images, how they were made, and a check of every file's hash")
+    s.add_argument("images", nargs="+", help="PNGs made by tantei")
+    s.add_argument("--title", default="Case report")
+    s.add_argument("--notes", help="text file with your findings and how sure you are of them")
+    s.add_argument("-o", "--out", default="report.html")
+    s.set_defaults(fn=cmd_report)
 
     a = p.parse_args()
     try:
