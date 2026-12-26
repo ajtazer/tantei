@@ -23,10 +23,9 @@ def _roi(s):
 
 
 def _corners(s):
-    v = [float(n) for n in s.split(",")]
-    if len(v) != 8:
+    if not re.fullmatch(r"-?[\d.]+(,-?[\d.]+){7}", s):
         raise argparse.ArgumentTypeError("must be the 4 corners: x1,y1,x2,y2,x3,y3,x4,y4")
-    return v
+    return [float(n) for n in s.split(",")]
 
 
 def _count(s):
