@@ -105,7 +105,10 @@ def cmd_enhance(a):
 
 def cmd_upscale(a):
     from .upscale import load, upscale
-    model, dev = load(a.model)
+    try:
+        model, dev = load(a.model)
+    except ModuleNotFoundError as e:
+        raise SystemExit(f"upscale needs the AI packages ({e.name} is missing): pip install torch spandrel")
     print(f"{model.architecture.name} x{model.scale} on {dev}")
     for src in a.images:
         out = Path(a.out) / f"{Path(src).stem}_{Path(a.model).stem}.png"
@@ -115,7 +118,10 @@ def cmd_upscale(a):
 def cmd_mosaic(a):
     from .mosaic import mosaic
     frames = _frames(a.frames)
-    save(a.out, mosaic(frames, a.mode, a.step, a.max_width), frames[::a.step])
+    pano, tried, used = mosaic(frames, a.mode, a.step, a.max_width, a.max_frames)
+    print(f"stitched {len(used)} frames, {len(tried) - len(used)} did not fit "
+          f"(tried {len(tried)} of {len(frames)}, see --step and --max-frames)")
+    save(a.out, pano, used)
 
 
 def cmd_compare(a):
@@ -186,7 +192,9 @@ def main():
     s.add_argument("frames", help="folder or glob")
     s.add_argument("--mode", choices=["panorama", "scans"], default="panorama")
     s.add_argument("--step", type=_count, default=3, help="use every Nth frame")
-    s.add_argument("--max-width", type=int, default=2400)
+    s.add_argument("--max-frames", type=_count, default=30,
+                   help="if there are more, take this many evenly spaced ones (60 can already take minutes)")
+    s.add_argument("--max-width", type=int, default=0, help="shrink the result to this width (default: full size)")
     s.add_argument("-o", "--out", type=_png, default="mosaic.png")
     s.set_defaults(fn=cmd_mosaic)
 

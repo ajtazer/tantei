@@ -2,13 +2,27 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+build/
+dist/
+*.egg-info/
 models/
 work/
-# never commit case material
-*.mp4
-*.mov
-*.m4a
-*.png
-*.jpg
-*.jpeg
+# never commit case material; cameras write upper-case names too
+*.[mM][pP]4
+*.[mM]4[vV]
+*.[mM][oO][vV]
+*.[aA][vV][iI]
+*.[mM][kK][vV]
+*.[wW][eE][bB][mM]
+*.3[gG][pP]
+*.[mM][tT][sS]
+*.[mM]4[aA]
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[hH][eE][iI][cC]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[wW][eE][bB][pP]
 *.tsv
+tantei-log.jsonl

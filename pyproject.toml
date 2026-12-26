@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tantei"
+description = "Pull real detail out of blurry, low-resolution video, without inventing any"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = ["opencv-contrib-python>=4.11", "numpy>=1.24"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+ai = ["torch>=2.1", "spandrel>=0.3"]  # only for `tantei upscale`
+
+[project.scripts]
+tantei = "tantei.cli:main"
+
+[tool.setuptools]
+packages = ["tantei"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tantei.__version__" }
