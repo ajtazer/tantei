@@ -5,6 +5,8 @@ import numpy as np
 
 def crop(im, roi):
     x, y, w, h = roi
+    if min(x, y) < 0 or min(w, h) < 1 or x + w > im.shape[1] or y + h > im.shape[0]:
+        raise SystemExit(f"ROI {x},{y},{w},{h} does not fit inside the {im.shape[1]}x{im.shape[0]} image")
     return im[y:y + h, x:x + w]
 
 
